@@ -263,7 +263,7 @@ def _stream(edge, f, liquid_scale):
 def attach(edge, f, liquid_scale):
     """Where the stream meets the arrow, in logical px from the arrow's anchor."""
     size = _arrow_size(f, liquid_scale)
-    return BODY * size * _settle(f) + np.array(OUTWARD[edge], float) * 5 * size
+    return BODY * size * _settle(f) + np.array(OUTWARD[edge], float) * 3 * size
 
 
 def _arrow_size(f, liquid_scale):
@@ -301,7 +301,7 @@ def _entry_cursor(edge, f, liquid_scale, flying):
                                  size * np.array([3.4, 3.4]) * thick)
             body = shapes.smooth_union(body, tail, 3 * size)
             if f < 12.2:  # melt into the stream underneath, so no line shows between them
-                edge_fade = np.clip((space.along() + 9) / 2.5, 0, 1).astype(np.float32)
+                edge_fade = np.clip((space.along() + 6.5) / 2.5, 0, 1).astype(np.float32)
     if flying:
         body = _drops(space, body, f, [
             (5, (-12, -2), (-1.6, -0.7), 1.3, 8), (6, (-13, 2), (-1.8, 0.6), 1.0, 8),

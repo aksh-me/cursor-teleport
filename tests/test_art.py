@@ -91,8 +91,6 @@ def test_entry_ends_on_the_real_arrow(edge):
 
 @pytest.mark.parametrize("edge,corner", [("right", (-12, 0)), ("left", (0, 0)), ("top", (0, 0)), ("bottom", (0, -20))])
 def test_exit_starts_with_the_whole_arrow_inside_the_edge(edge, corner):
-    if edge not in EDGES:
-        pytest.skip("direction not made yet")
     x, y = corner
     box = arrow_box(frame("exit", edge, "joined", 0)["cursor"])
     assert box == pytest.approx([x, y, x + 12, y + 20], abs=1.6)
@@ -106,9 +104,18 @@ def test_outline_is_dark_and_has_a_light_halo():
     assert ((halo[:, 0] > 200) & (halo[:, 3] > 60)).any()
 
 
-def test_exit_is_almost_gone_at_the_end():
-    body = [(flat(layers) > 128).sum() for layers in sequence("exit", "right")]
+@pytest.mark.parametrize("edge", EDGES)
+def test_exit_is_almost_gone_at_the_end(edge):
+    body = [(flat(layers) > 128).sum() for layers in sequence("exit", edge)]
     assert body[-1] < 0.08 * max(body)
+
+
+@pytest.mark.parametrize("edge", EDGES)
+def test_ink_is_on_the_visible_side_of_the_edge(edge):
+    """Anything past the edge is cut off by the app, so most ink must be on the near side."""
+    mask = flat(frame("exit", edge, "joined", 8)) > 128
+    near = {"right": mask[:, :448], "left": mask[:, 448:], "bottom": mask[:448], "top": mask[448:]}
+    assert near[edge].sum() > 0.6 * mask.sum()
 
 
 @pytest.mark.parametrize("kind,edge,layer,index", [("entry", "left", "speedlines", 1), ("exit", "right", "splash", 13)])

@@ -17,7 +17,7 @@ from inkart import poses, shapes
 from PIL import Image
 
 ROOT = Path(__file__).parents[1]
-EDGES = ["right"]
+EDGES = ["right", "left", "top", "bottom"]
 OPPOSITE = {"right": "left", "left": "right", "top": "bottom", "bottom": "top"}
 LIQUID_SCALE = 2.6
 
