@@ -160,7 +160,7 @@ cursor-teleport/
 ### 5.4 Overlay windows (`overlay.py`)
 - Use **small sprite windows** sized to the frame canvas and moved to the effect point. Don't use full-monitor overlays (better performance, less compositing).
 - Pre-create two hidden windows per monitor at startup: one for the splash and speed lines, one for the arrow or blob. Rebuild them when the monitor layout changes.
-- **Clip the splash and speed lines to their own monitor.** The arrow on entry isn't clipped, because Windows doesn't clip the real cursor either.
+- **Clip every window to its own monitor.** A window that straddles two monitors changes scaling when most of it moves across, which would make the arrow jump in size. Keep window sizes to whole logical pixels, or Qt rounds them up and they leak by a pixel.
 - Qt flags: `FramelessWindowHint | WindowStaysOnTopHint | Tool | WindowTransparentForInput | WindowDoesNotAcceptFocus`. Attributes: `WA_TranslucentBackground`, `WA_ShowWithoutActivating`, `WA_NoSystemBackground`.
 - Also apply Win32 extended styles via ctypes: `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST`. They must never steal focus, block clicks, or appear in Alt-Tab or the taskbar.
 - Reassert topmost (`SetWindowPos HWND_TOPMOST, SWP_NOACTIVATE`) each time a window is shown.
