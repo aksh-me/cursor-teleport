@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from PySide6.QtCore import QPoint, QPointF, QRect, Qt
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen, QPixmap, QTransform
 from PySide6.QtWidgets import QWidget
 
 from . import win32
@@ -13,7 +13,7 @@ from .screens import Crossing, Monitor, Point, Rect
 @dataclass(frozen=True)
 class Sprite:
     pixmap: QPixmap  # already at the monitor's scale
-    offset: tuple[float, float]  # where it sits inside the canvas, in real pixels
+    offset: tuple[float, float]  # its top-left corner from the anchor, in real pixels
 
 
 class _ClickThroughWindow(QWidget):
@@ -68,37 +68,42 @@ def _cut(start: int, end: int, low: int, high: int, scale: float) -> tuple[int, 
 
 
 class SpriteWindow(_ClickThroughWindow):
-    """Shows one sprite on a square canvas centred on an anchor point, cut at the monitor's edge."""
+    """Shows sprites around an anchor point, cut at the monitor's edge."""
 
     def __init__(self, monitor: Monitor):
         super().__init__(monitor)
-        self._sprite, self._opacity, self._shift = None, 1.0, (0, 0)
-        self._rect = None
+        self._layers, self._opacity, self._anchor, self._rect = [], 1.0, (0, 0), None
 
     def place(self, anchor: Point, canvas: float) -> None:
+        """Make room for `canvas` logical px of ink, centred on the anchor."""
         half = round(canvas * self.monitor.scale / 2)
         left, top, m = anchor[0] - half, anchor[1] - half, self.monitor.rect
         x0, x1 = _cut(left, left + 2 * half, m.left, m.right, self.monitor.scale)
         y0, y1 = _cut(top, top + 2 * half, m.top, m.bottom, self.monitor.scale)
         self._rect = Rect(x0, y0, x1, y1)
-        self._shift = (left - self._rect.left, top - self._rect.top)
+        self._anchor = anchor[0] - x0, anchor[1] - y0
 
-    def draw(self, sprite: Sprite | None, opacity: float = 1.0) -> None:
+    def draw(self, layers: list, opacity: float = 1.0) -> None:
+        """Each layer is (Sprite, matrix or None). A matrix is (m11, m12, m21, m22) around the anchor."""
         r = self._rect
         if r.left >= r.right or r.top >= r.bottom:  # the anchor is far off this monitor
             self.hide()
             return
-        self._sprite, self._opacity = sprite, opacity
+        self._layers, self._opacity = layers, opacity
         self.show_at(r)
         self.update()
 
     def paintEvent(self, _event):
-        if self._sprite is None:
-            return
         p = self.painter()
         p.setOpacity(self._opacity)
-        x, y = self._sprite.offset
-        p.drawPixmap(QPointF(x + self._shift[0], y + self._shift[1]), self._sprite.pixmap)
+        p.translate(*self._anchor)
+        for sprite, matrix in self._layers:
+            p.save()
+            if matrix:
+                p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                p.setTransform(QTransform(*matrix, 0, 0), True)
+            p.drawPixmap(QPointF(*sprite.offset), sprite.pixmap)
+            p.restore()
         p.end()
 
 

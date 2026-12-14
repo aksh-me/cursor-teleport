@@ -42,7 +42,7 @@ def test_window_is_placed_in_real_pixels(app, window):  # noqa: F811
     m = window.monitor
     middle = ((m.rect.left + m.rect.right) // 2, (m.rect.top + m.rect.bottom) // 2)
     window.place(middle, 100)
-    window.draw(red_square())
+    window.draw([(red_square(), None)])
     app.processEvents()
     half = round(50 * m.scale)
     wanted = Rect(middle[0] - half, middle[1] - half, middle[0] + half, middle[1] + half)
@@ -55,7 +55,7 @@ def test_window_is_cut_at_its_monitors_edge(app, window, canvas):  # noqa: F811
     m = window.monitor.rect
     for corner in ((m.left, m.top), (m.right, m.bottom)):
         window.place(corner, canvas)
-        window.draw(red_square())
+        window.draw([(red_square(), None)])
         app.processEvents()
         assert_covers(m, window_rect(window), spare=10_000)  # not one pixel outside
 
@@ -64,8 +64,7 @@ def test_sprite_lands_on_the_right_pixels(app, window):  # noqa: F811
     m = window.monitor
     anchor = (m.rect.right - 7, m.rect.top + 301)
     window.place(anchor, 100)
-    half = round(50 * m.scale)
-    window.draw(Sprite(red_square().pixmap, (half - 10, half - 10)))  # centred on the anchor
+    window.draw([(Sprite(red_square().pixmap, (-10, -10)), None)])
     app.processEvents()
     shot, r = window.grab().toImage(), window_rect(window)
     x, y = anchor[0] - r.left, anchor[1] - r.top
@@ -76,7 +75,7 @@ def test_sprite_lands_on_the_right_pixels(app, window):  # noqa: F811
 def test_window_ignores_mouse_and_focus(app, window):  # noqa: F811
     before = win32.user32.GetForegroundWindow()
     window.place((window.monitor.rect.left + 200, window.monitor.rect.top + 300), 100)
-    window.draw(red_square())
+    window.draw([(red_square(), None)])
     app.processEvents()
     style = win32.user32.GetWindowLongPtrW(wintypes.HWND(int(window.winId())), -20)
     for needed in (0x00080000, 0x20, 0x08000000, 0x80, 0x8):  # layered ... topmost

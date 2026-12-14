@@ -4,6 +4,7 @@ from test_tray import FakeGuard, app  # noqa: F401
 
 from cursor_teleport import win32
 from cursor_teleport.app import Teleporter
+from cursor_teleport.screens import facing_edges
 
 
 @pytest.fixture
@@ -45,6 +46,38 @@ def test_waits_if_qt_does_not_know_the_new_monitor_yet(teleporter, monkeypatch):
     monkeypatch.undo()
     teleporter.check_layout()
     assert teleporter.windows
+
+
+def test_layout_change_mid_effect_stops_it(teleporter, monkeypatch):
+    teleporter.test_effect()
+    assert teleporter.player.playing
+    monkeypatch.setattr(win32, "list_monitors", lambda: teleporter.monitors[:1])
+    teleporter.check_layout()
+    assert not teleporter.player.playing
+    assert "monitors changed" in teleporter.guard.reasons
+
+
+def test_crossing_starts_the_effect(teleporter, monkeypatch):
+    if len(teleporter.monitors) < 2:
+        pytest.skip("needs two monitors")
+    a, b = next((a, b) for a, _, b, _ in facing_edges(teleporter.monitors))
+    for m in (a, b):
+        spot = (m.rect.left + m.rect.right) // 2, (m.rect.top + m.rect.bottom) // 2
+        monkeypatch.setattr(win32, "cursor_pos", lambda spot=spot: spot)
+        teleporter.tick()
+    assert teleporter.player.playing
+
+
+def test_effect_from_the_menu_needs_two_monitors(teleporter, monkeypatch):
+    only = teleporter.monitors[:1]
+    monkeypatch.setattr(win32, "list_monitors", lambda: only)
+    teleporter.check_layout()
+    teleporter.test_effect()
+    assert not teleporter.player.playing
+
+
+def test_cursor_ratio_is_the_users_cursor_size():
+    assert 0.5 <= win32.cursor_ratio() <= 8
 
 
 def test_survives_having_no_monitors(teleporter, monkeypatch):

@@ -16,6 +16,9 @@ class FakeGuard:
     def show(self, reason):
         self.reasons.append(reason)
 
+    def hide(self, limit_ms):
+        return True
+
 
 @pytest.mark.parametrize("message", [0x007E, 0x0218, 0x02B1])  # display, power, lock/unlock
 def test_system_changes_show_the_cursor(app, message):

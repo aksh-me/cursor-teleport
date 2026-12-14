@@ -3,7 +3,7 @@ import ctypes
 import os
 from ctypes import wintypes
 
-from PySide6.QtCore import QPointF, QTimer, Qt
+from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
@@ -47,19 +47,21 @@ def arrow_icon() -> QIcon:
 class Tray(QSystemTrayIcon):
     def __init__(self, guard, teleporter):
         super().__init__(arrow_icon())
-        self._guard = guard
         self.setToolTip("Cursor Teleport")
         self._menu = QMenu()
-        self._menu.addAction("Test hide (half a second)", self._test_hide)
+        self._menu.addAction("Test effect now", teleporter.test_effect)
+        self._switch("Speed lines", teleporter.set_speed_lines, on=True)
+        self._switch("Slow-mo demo", teleporter.set_slow)
+        self._menu.addSeparator()
         self._menu.addAction("Restore cursor", lambda: guard.show("tray"))
-        debug = self._menu.addAction("Debug overlay")
-        debug.setCheckable(True)
-        debug.toggled.connect(teleporter.set_debug)
+        self._switch("Debug overlay", teleporter.set_debug)
         self._menu.addAction("Open log folder", lambda: os.startfile(DATA_DIR))
         self._menu.addSeparator()
         self._menu.addAction("Quit", QApplication.quit)
         self.setContextMenu(self._menu)
 
-    def _test_hide(self):
-        if self._guard.hide(750):
-            QTimer.singleShot(500, lambda: self._guard.show("test finished"))
+    def _switch(self, text, changed, on=False):
+        action = self._menu.addAction(text)
+        action.setCheckable(True)
+        action.setChecked(on)
+        action.toggled.connect(changed)
