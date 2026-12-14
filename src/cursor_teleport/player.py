@@ -25,7 +25,7 @@ class Windows(NamedTuple):
 class Player:
     def __init__(self, guard, store, windows: dict[Monitor, Windows],
                  clock=lambda: time.perf_counter() * 1000):
-        self._guard, self._store, self._windows, self._clock = guard, store, windows, clock
+        self._guard, self.store, self._windows, self._clock = guard, store, windows, clock
         self.playing = False
         self.slow = 1  # 4 = slow motion
         self.speed_lines = True
@@ -84,8 +84,8 @@ class Player:
         if index is None:
             window.hide()
             return
-        window.place(c.exit_point, self._canvas(c.src, self._store.canvas))
-        sprites = [self._store.get("exit", c.exit_edge, layer, "joined", index, c.src)
+        window.place(c.exit_point, self._canvas(c.src, self.store.canvas))
+        sprites = [self.store.get("exit", c.exit_edge, layer, "joined", index, c.src)
                    for layer in ("splash", "cursor")]
         window.draw([(s, None) for s in sprites if s])
 
@@ -93,9 +93,9 @@ class Player:
         c, index = self._crossing, entry_index(ms)
         if index is None:
             return
-        zoom = self._store.logical(c.dst)
+        zoom = self.store.logical(c.dst)
         if self._version is None and index >= CHOICE_FRAME:
-            near = dist(live, c.entry_point) <= JOINED_LIMIT * self._store.joined_reach * zoom
+            near = dist(live, c.entry_point) <= JOINED_LIMIT * self.store.joined_reach * zoom
             self._version = "joined" if near else "flying"
         version = self._version or "joined"  # the first frames are the same in both
 
@@ -105,31 +105,31 @@ class Player:
             arrow_due = fade > 0
 
         def sprite(layer):
-            return self._store.get("entry", c.entry_edge, layer, version, index, c.dst)
+            return self.store.get("entry", c.entry_edge, layer, version, index, c.dst)
 
         tip = arrow_anchor(ms, c.entry_point, live)
         layers = [(sprite("speedlines"), None)] if self.speed_lines else []
         layers.append((sprite("splash"), None))
         if version == "joined" and arrow_due:
-            ax, ay = self._store.attach(c.entry_edge, index)
+            ax, ay = self.store.attach(c.entry_edge, index)
             end = tip[0] - c.entry_point[0] + ax * zoom, tip[1] - c.entry_point[1] + ay * zoom
-            reach = self._store.joined_reach * zoom
+            reach = self.store.joined_reach * zoom
             layers.append((sprite("stream"), stream_stretch(c.entry_edge, reach, end)))
         windows = self._windows[c.dst]
-        windows.edge.place(c.entry_point, self._canvas(c.dst, self._store.canvas))
+        windows.edge.place(c.entry_point, self._canvas(c.dst, self.store.canvas))
         windows.edge.draw([layer for layer in layers if layer[0]])
 
         arrow = sprite("cursor")
         if arrow and arrow_due:
             windows.arrow.place((round(tip[0]), round(tip[1])),
-                                self._canvas(c.dst, self._store.arrow_canvas))
+                                self._canvas(c.dst, self.store.arrow_canvas))
             windows.arrow.draw([(arrow, None)], fade)
         else:
             windows.arrow.hide()
 
     def _canvas(self, monitor, logical) -> float:
         """The window multiplies by the monitor's scale, so only add the cursor size here."""
-        return logical * self._store.logical(monitor) / monitor.scale
+        return logical * self.store.logical(monitor) / monitor.scale
 
     def _hide_windows(self) -> None:
         for pair in self._windows.values():

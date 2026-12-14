@@ -3,7 +3,8 @@ from collections import deque
 from dataclasses import dataclass
 from math import dist
 
-from .screens import Crossing, Monitor, Point, find_crossing, monitor_at
+from .config import Config
+from .screens import Crossing, Monitor, Point, Rect, find_crossing, monitor_at
 
 SPEED_WINDOW_MS = 50
 
@@ -12,6 +13,23 @@ SPEED_WINDOW_MS = 50
 class Event:
     crossing: Crossing
     speed: float  # logical px per second
+
+
+def skip_reason(event: Event, now_ms: float, last_ms: float, cfg: Config,
+                button_down: bool, fullscreen: list[Rect]) -> str | None:
+    """Why this crossing plays no effect, or None if it should. last_ms: when the last one began."""
+    if not cfg.enabled:
+        return "disabled"
+    if cfg.skip_while_mouse_button_down and button_down:
+        return "dragging"
+    if cfg.skip_when_foreground_fullscreen and (
+            event.crossing.src.rect in fullscreen or event.crossing.dst.rect in fullscreen):
+        return "fullscreen"
+    if event.speed < cfg.min_speed_px_s:
+        return "slow"
+    if now_ms - last_ms < cfg.cooldown_ms:
+        return "cooldown"
+    return None
 
 
 class Tracker:

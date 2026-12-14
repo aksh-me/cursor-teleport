@@ -48,3 +48,24 @@ def test_shared_frames_are_loaded_once(store):
 
 def test_unknown_direction_is_none_instead_of_a_crash(store):
     assert store.get("exit", "top", "cursor", "joined", 3, MAIN) is None
+
+
+@pytest.mark.parametrize("scale", [0.75, 1.35])
+def test_effect_size_changes_the_ink_but_not_the_arrow(app, store, scale):  # noqa: F811
+    other = FrameStore(FRAMES_DIR, [SECOND, MAIN], 1.0, scale)
+
+    def widths(kind, edge, layer, index, monitor):
+        return [s.get(kind, edge, layer, "joined", index, monitor).pixmap.width() for s in (store, other)]
+
+    for frame in (("entry", "left", "splash", 2, MAIN), ("entry", "left", "cursor", 7, MAIN),
+                  ("exit", "right", "cursor", 8, SECOND)):
+        normal, changed = widths(*frame)
+        assert changed == pytest.approx(normal * scale, abs=1), frame
+    for frame in (("exit", "right", "cursor", 0, SECOND), ("entry", "left", "cursor", 17, MAIN)):
+        normal, changed = widths(*frame)
+        assert changed == normal, frame
+    # The stream still meets the arrow, which is scaled around its tip.
+    assert other.attach("left", 7) == pytest.approx([v * scale for v in store.attach("left", 7)])
+    assert other.attach("left", 17) == store.attach("left", 17)
+    assert other.canvas == scale * store.canvas
+    assert other.arrow_canvas >= store.arrow_canvas

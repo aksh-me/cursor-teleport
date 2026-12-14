@@ -40,16 +40,22 @@ def start_log() -> None:
 def run_app(guard) -> int:
     from PySide6.QtWidgets import QApplication
 
+    from . import config, win32
     from .app import Teleporter
-    from .tray import SystemWatcher, Tray
+    from .tray import SystemWatcher, Tray, autostart_command
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.aboutToQuit.connect(lambda: guard.show("quit"))
-    watcher = SystemWatcher(guard)  # noqa: F841  kept alive until the app ends
-    teleporter = Teleporter(guard)
-    tray = Tray(guard, teleporter)
+    watcher = SystemWatcher(guard)
+    cfg = config.load(config.CONFIG_FILE)
+    tray = Tray(guard, Teleporter(guard, cfg), config.CONFIG_FILE)
     tray.show()
+    watcher.on_hotkey = tray.toggle
+    if not win32.register_hotkey(int(watcher.winId()), cfg.hotkey_toggle):
+        logging.warning("can't use the hotkey %s: invalid, or taken by another program", cfg.hotkey_toggle)
+    if cfg.start_with_windows:
+        win32.set_autostart(autostart_command())  # in case the app was moved
     return app.exec()
 
 

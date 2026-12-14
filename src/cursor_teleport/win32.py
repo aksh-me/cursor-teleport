@@ -1,4 +1,5 @@
 """Thin wrappers around the Windows calls the app needs."""
+import contextlib
 import ctypes
 import winreg
 from ctypes import wintypes
@@ -12,6 +13,13 @@ shcore = ctypes.WinDLL("shcore")
 user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
 user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
 user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.GetForegroundWindow.restype = wintypes.HWND
+user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+user32.FindWindowW.restype = wintypes.HWND
+user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.IsZoomed.argtypes = [wintypes.HWND]
+user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
 user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
 user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
@@ -141,3 +149,61 @@ def cursor_ratio() -> float:
             return max(winreg.QueryValueEx(key, "CursorBaseSize")[0], 16) / 32
     except OSError:
         return 1.0
+
+
+_GWL_STYLE = -16
+_WS_CAPTION = 0x00C00000
+_SHELL = {"Progman", "WorkerW", "Shell_TrayWnd"}  # the desktop and the taskbar
+
+
+def _foreground() -> tuple[str, Rect, bool] | None:
+    """The window in front: its class, its rectangle, and whether it's just maximised."""
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd:
+        return None
+    name, r = ctypes.create_unicode_buffer(256), wintypes.RECT()
+    user32.GetClassNameW(hwnd, name, 256)
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    titled = user32.GetWindowLongPtrW(hwnd, _GWL_STYLE) & _WS_CAPTION == _WS_CAPTION
+    return name.value, Rect(r.left, r.top, r.right, r.bottom), bool(user32.IsZoomed(hwnd) and titled)
+
+
+def fullscreen_rects() -> list[Rect]:
+    """The monitors that a game or full-screen video in front covers completely."""
+    window = _foreground()
+    if not window:
+        return []
+    kind, w, maximised = window
+    # Without a taskbar on the monitor, a maximised window covers all of it as well.
+    if kind in _SHELL or maximised:
+        return []
+    rects = [m.rect for m in list_monitors()]
+    return [r for r in rects if w.left <= r.left and w.top <= r.top
+            and w.right >= r.right and w.bottom >= r.bottom]
+
+
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def set_autostart(command: str | None, key: str = RUN_KEY) -> None:
+    """Have Windows run command at sign-in, or stop doing so with None."""
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
+        if command:
+            winreg.SetValueEx(k, "CursorTeleport", 0, winreg.REG_SZ, command)
+        else:
+            with contextlib.suppress(FileNotFoundError):
+                winreg.DeleteValue(k, "CursorTeleport")
+
+
+_MODIFIERS = {"ALT": 1, "CTRL": 2, "SHIFT": 4, "WIN": 8}
+_NO_REPEAT = 0x4000
+
+
+def register_hotkey(hwnd: int, text: str) -> bool:
+    """Send WM_HOTKEY to the window for e.g. "Ctrl+Alt+T". False if it's invalid or already taken."""
+    *modifiers, key = (part.strip().upper() for part in text.split("+"))
+    if not modifiers or not set(modifiers) <= set(_MODIFIERS) or not (
+            len(key) == 1 and key.isascii() and key.isalnum()):
+        return False
+    flags = sum(_MODIFIERS[m] for m in set(modifiers))
+    return bool(user32.RegisterHotKey(hwnd, 1, flags | _NO_REPEAT, ord(key)))

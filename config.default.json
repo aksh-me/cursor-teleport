@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "min_speed_px_s": 700,
+  "cooldown_ms": 600,
+  "skip_while_mouse_button_down": true,
+  "skip_when_foreground_fullscreen": true,
+  "speed_lines": true,
+  "effect_scale": 1.0,
+  "slow_mo": false,
+  "hotkey_toggle": "Ctrl+Alt+T",
+  "start_with_windows": false
+}

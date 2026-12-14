@@ -64,6 +64,12 @@ def app_command(*switches: str) -> list[str]:
     return [sys.executable, "-m", "cursor_teleport", *switches]
 
 
+def quiet_command(*switches: str) -> list[str]:
+    """The same command without a console window, for Windows to run by itself."""
+    exe, *rest = app_command(*switches)
+    return [exe.replace("python.exe", "pythonw.exe"), *rest]
+
+
 def start(app_pid: int) -> subprocess.Popen:
     return subprocess.Popen(
         app_command("--guardian", str(app_pid)), creationflags=subprocess.CREATE_NO_WINDOW

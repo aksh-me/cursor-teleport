@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import cursor_hide, win32
-from .guardian import SharedState, app_command
+from .guardian import SharedState, quiet_command
 
 SHORTCUT = "Restore cursor.lnk"
 START_MENU = Path(os.environ["APPDATA"], "Microsoft", "Windows", "Start Menu", "Programs")
@@ -27,8 +27,7 @@ $s.Save()
 
 def command() -> list[str]:
     """The command line that runs the rescue, without a console window."""
-    exe, *switches = app_command("--rescue")
-    return [exe.replace("python.exe", "pythonw.exe"), *switches]
+    return quiet_command("--rescue")
 
 
 def run(state: SharedState, show: Callable[[], bool] = cursor_hide.show) -> bool:
