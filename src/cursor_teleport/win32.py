@@ -2,8 +2,11 @@
 import ctypes
 from ctypes import wintypes
 
+from .screens import Monitor, Rect
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+shcore = ctypes.WinDLL("shcore")
 
 user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
 kernel32.QueryUnbiasedInterruptTime.argtypes = [ctypes.POINTER(ctypes.c_ulonglong)]
@@ -69,3 +72,32 @@ def end_process(pid: int) -> bool:
         return True
     finally:
         kernel32.CloseHandle(handle)
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [
+        ("size", wintypes.DWORD), ("monitor", wintypes.RECT), ("work", wintypes.RECT),
+        ("flags", wintypes.DWORD), ("device", wintypes.WCHAR * 32),
+    ]
+
+
+_MonitorCallback = ctypes.WINFUNCTYPE(
+    wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
+)
+
+
+def list_monitors() -> list[Monitor]:
+    """All monitors in real pixels (the process must be DPI aware, which Qt takes care of)."""
+    found = []
+
+    def add(handle, _dc, _rect, _param):
+        info = _MonitorInfo(size=ctypes.sizeof(_MonitorInfo))
+        user32.GetMonitorInfoW(wintypes.HMONITOR(handle), ctypes.byref(info))
+        dpi, _ = wintypes.UINT(), wintypes.UINT()
+        shcore.GetDpiForMonitor(wintypes.HMONITOR(handle), 0, ctypes.byref(dpi), ctypes.byref(_))
+        r = info.monitor
+        found.append(Monitor(info.device, Rect(r.left, r.top, r.right, r.bottom), dpi.value / 96))
+        return True
+
+    user32.EnumDisplayMonitors(None, None, _MonitorCallback(add), 0)
+    return found
