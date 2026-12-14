@@ -1,0 +1,58 @@
+"""Tray icon and menu, plus the hidden window that hears about system changes."""
+import ctypes
+from ctypes import wintypes
+
+from PySide6.QtCore import QPointF, QTimer, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
+
+ARROW = [(0, 0), (0, 17), (4, 13), (7, 20), (10, 19), (7, 12), (12, 12)]
+
+_REASONS = {0x007E: "monitors changed", 0x0218: "sleep or wake", 0x02B1: "lock or unlock"}
+
+
+class SystemWatcher(QWidget):
+    """Never shown. Windows sends its messages here, and each one shows the cursor."""
+
+    def __init__(self, guard):
+        super().__init__()
+        self._guard = guard
+        # Windows only reports lock and unlock to windows that ask for it.
+        ctypes.windll.wtsapi32.WTSRegisterSessionNotification(wintypes.HWND(int(self.winId())), 0)
+
+    def nativeEvent(self, event_type, message):
+        reason = _REASONS.get(wintypes.MSG.from_address(int(message)).message)
+        if reason and hasattr(self, "_guard"):
+            self._guard.show(reason)
+        return False, 0
+
+
+def arrow_icon() -> QIcon:
+    pixmap = QPixmap(64, 64)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pixmap)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.translate(14, 4)
+    p.scale(2.7, 2.7)
+    p.setPen(QPen(QColor("black"), 1.5))
+    p.setBrush(QColor("white"))
+    p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in ARROW]))
+    p.end()
+    return QIcon(pixmap)
+
+
+class Tray(QSystemTrayIcon):
+    def __init__(self, guard):
+        super().__init__(arrow_icon())
+        self._guard = guard
+        self.setToolTip("Cursor Teleport")
+        self._menu = QMenu()
+        self._menu.addAction("Test hide (half a second)", self._test_hide)
+        self._menu.addAction("Restore cursor", lambda: guard.show("tray"))
+        self._menu.addSeparator()
+        self._menu.addAction("Quit", QApplication.quit)
+        self.setContextMenu(self._menu)
+
+    def _test_hide(self):
+        if self._guard.hide(750):
+            QTimer.singleShot(500, lambda: self._guard.show("test finished"))
