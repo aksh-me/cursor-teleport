@@ -7,6 +7,16 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
 kernel32.QueryUnbiasedInterruptTime.argtypes = [ctypes.POINTER(ctypes.c_ulonglong)]
+kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+kernel32.WaitForSingleObject.restype = wintypes.DWORD
+kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+_SYNCHRONIZE = 0x00100000
+_PROCESS_TERMINATE = 0x0001
+_WAIT_TIMEOUT = 0x102
 
 
 def cursor_pos() -> tuple[int, int]:
@@ -22,3 +32,38 @@ def awake_ms() -> int:
     t = ctypes.c_ulonglong()
     kernel32.QueryUnbiasedInterruptTime(ctypes.byref(t))
     return t.value // 10_000
+
+
+def open_process(pid: int) -> int | None:
+    """A handle that can wait for and end the process, or None if it's gone."""
+    return kernel32.OpenProcess(_SYNCHRONIZE | _PROCESS_TERMINATE, False, pid)
+
+
+def still_running(handle: int, wait_ms: int = 0) -> bool:
+    """Wait up to wait_ms for the process to end. True if it's still running."""
+    return kernel32.WaitForSingleObject(handle, wait_ms) == _WAIT_TIMEOUT
+
+
+def is_running(pid: int) -> bool:
+    handle = open_process(pid)
+    if not handle:
+        return False
+    try:
+        return still_running(handle)
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def end_process(pid: int) -> bool:
+    """End a process and wait for it to go. False if it wasn't running."""
+    handle = open_process(pid)
+    if not handle:
+        return False
+    try:
+        if not still_running(handle):
+            return False
+        kernel32.TerminateProcess(handle, 1)
+        still_running(handle, 2000)
+        return True
+    finally:
+        kernel32.CloseHandle(handle)
