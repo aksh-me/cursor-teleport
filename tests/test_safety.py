@@ -118,6 +118,23 @@ def test_process_ends_itself_if_the_cursor_cannot_be_shown(guard, backend, monke
     assert exits == [3]
 
 
+def test_failed_show_while_nothing_is_hidden_keeps_the_app(guard, backend, monkeypatch):
+    """At startup, Windows shows the cursor for us anyway if the app ends, so just log it."""
+    exits = []
+    monkeypatch.setattr(safety.os, "_exit", exits.append)
+    backend.show_works = False
+    guard.show("startup")
+    backend.show_works = True
+    assert exits == []
+
+
+def test_refused_hide_still_shows_in_case_it_half_worked(guard, backend):
+    backend.hide_works = False
+    backend.log.clear()
+    guard.hide(600)
+    assert backend.log == ["hide", "show"]
+
+
 def test_hooks_show_the_cursor_on_errors(guard, backend, monkeypatch):
     for module, name in ((sys, "excepthook"), (threading, "excepthook")):
         monkeypatch.setattr(module, name, lambda *a: None)

@@ -83,6 +83,20 @@ def test_crossing_starts_the_effect(teleporter, cross):
     assert teleporter.player.playing
 
 
+def test_lock_screen_stops_the_effect_quietly(teleporter, cross, monkeypatch, caplog):
+    """GetCursorPos fails on the lock screen and UAC prompts."""
+    cross()
+
+    def locked():
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(win32, "cursor_pos", locked)
+    for _ in range(50):
+        teleporter.tick()
+    assert not teleporter.player.playing
+    assert caplog.text.count("cursor position") <= 1
+
+
 def test_skipped_crossing_plays_nothing_and_is_logged(teleporter, cross, monkeypatch, caplog):
     caplog.set_level("INFO")
     monkeypatch.setattr(win32, "mouse_button_down", lambda: True)

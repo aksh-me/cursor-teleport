@@ -106,6 +106,15 @@ def test_start_with_windows_sets_and_clears_the_command(menu):
     assert "cursor_teleport" in menu.autostart[0] and menu.autostart[1] is None
 
 
+def test_blocked_registry_is_logged_not_fatal(menu, monkeypatch, caplog):
+    def blocked(command):
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(win32, "set_autostart", blocked)
+    menu.tray.update_autostart()
+    assert "Start with Windows" in caplog.text
+
+
 @pytest.mark.desktop  # needs real Windows windows
 def test_other_messages_are_ignored(app):
     guard = FakeGuard()

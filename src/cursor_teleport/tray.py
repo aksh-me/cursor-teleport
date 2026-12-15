@@ -1,5 +1,6 @@
 """Tray icon and menu, plus the hidden window that hears about system changes."""
 import ctypes
+import logging
 import os
 import subprocess
 from ctypes import wintypes
@@ -14,6 +15,7 @@ from .config import DATA_DIR, save
 from .guardian import quiet_command
 
 ARROW = [(0, 0), (0, 17), (4, 13), (7, 20), (10, 19), (7, 12), (12, 12)]
+log = logging.getLogger(__name__)
 SIZES = {"Small": 0.75, "Normal": 1.0, "Large": 1.35}
 
 _WM_HOTKEY = 0x0312
@@ -84,7 +86,7 @@ class Tray(QSystemTrayIcon):
         self._menu.addAction("Test effect now", teleporter.test_effect)
         self._menu.addSeparator()
         self._menu.addAction("Restore cursor", lambda: guard.show("tray"))
-        self._setting("Start with Windows", "start_with_windows", self._set_autostart)
+        self._setting("Start with Windows", "start_with_windows", self.update_autostart)
         self._switch(self._menu, "Debug overlay", False, teleporter.set_debug)
         self._menu.addAction("Open log folder", lambda: os.startfile(DATA_DIR))
         self._menu.addSeparator()
@@ -100,8 +102,12 @@ class Tray(QSystemTrayIcon):
         self.setIcon(arrow_icon(self._cfg.enabled))
         self.setToolTip("Cursor Teleport" if self._cfg.enabled else "Cursor Teleport (off)")
 
-    def _set_autostart(self) -> None:
-        win32.set_autostart(autostart_command() if self._cfg.start_with_windows else None)
+    def update_autostart(self) -> None:
+        """Match the registry to the setting. Policy or antivirus may block it, so only log that."""
+        try:
+            win32.set_autostart(autostart_command() if self._cfg.start_with_windows else None)
+        except OSError as e:
+            log.warning("can't change Start with Windows: %s", e)
 
     def _change(self, name, value) -> None:
         setattr(self._cfg, name, value)
