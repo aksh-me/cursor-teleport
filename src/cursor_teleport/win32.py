@@ -1,5 +1,6 @@
 """Thin wrappers around the Windows calls the app needs."""
 import ctypes
+import winreg
 from ctypes import wintypes
 
 from .screens import Monitor, Rect
@@ -9,6 +10,8 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 shcore = ctypes.WinDLL("shcore")
 
 user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+user32.GetAsyncKeyState.restype = ctypes.c_short
 user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
 user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
@@ -124,3 +127,17 @@ def place_on_top(hwnd: int, rect: Rect) -> None:
     """Move a window to rect, in real pixels, above everything else and without focus."""
     user32.SetWindowPos(hwnd, _HWND_TOPMOST, rect.left, rect.top,
                         rect.right - rect.left, rect.bottom - rect.top, _SWP_NOACTIVATE)
+
+
+def mouse_button_down() -> bool:
+    """True while the left or right button is held."""
+    return any(user32.GetAsyncKeyState(key) < 0 for key in (0x01, 0x02))
+
+
+def cursor_ratio() -> float:
+    """The user's cursor size compared with the Windows default of 32."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Cursors") as key:
+            return max(winreg.QueryValueEx(key, "CursorBaseSize")[0], 16) / 32
+    except OSError:
+        return 1.0

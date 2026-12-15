@@ -1,11 +1,13 @@
 """Play the ink animation in a window, before trying the real app. Nothing is hidden.
 
     .venv\\Scripts\\python tools\\preview.py                                  the frames in assets
+    .venv\\Scripts\\python tools\\preview.py --edge top                       another direction
     .venv\\Scripts\\python tools\\preview.py build/art/small build/art/large   compare sets side by side
 
 Keys:  S  normal / slow speed     B  white / dark / checkerboard
        Z  real size / zoomed in   Space  pause     Esc  close
 """
+import argparse
 import sys
 from pathlib import Path
 
@@ -100,7 +102,11 @@ class Preview(QWidget):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser.add_argument("folders", nargs="*", default=[str(Path(__file__).parents[1] / "assets" / "frames")])
+    parser.add_argument("--edge", default="right", choices=list(OPPOSITE), help="the edge the cursor leaves through")
+    options = parser.parse_args()
     app = QApplication(sys.argv[:1])
-    window = Preview(sys.argv[1:] or [str(Path(__file__).parents[1] / "assets" / "frames")])
+    window = Preview(options.folders, options.edge)
     window.show()
     sys.exit(app.exec())
