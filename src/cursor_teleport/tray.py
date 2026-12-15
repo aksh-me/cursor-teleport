@@ -6,7 +6,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QActionGroup, QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QActionGroup, QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from . import win32
@@ -41,17 +41,29 @@ class SystemWatcher(QWidget):
         return False, 0
 
 
-def arrow_icon(enabled: bool = True) -> QIcon:
-    pixmap = QPixmap(64, 64)
+def arrow_icon(enabled: bool = True, size: int = 64) -> QIcon:
+    pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
     p = QPainter(pixmap)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setOpacity(1 if enabled else 0.4)
-    p.translate(14, 4)
-    p.scale(2.7, 2.7)
+    p.scale(size / 64, size / 64)
+    p.translate(9, 2)
+    p.scale(2.6, 2.6)
     p.setPen(QPen(QColor("black"), 1.5))
     p.setBrush(QColor("white"))
     p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in ARROW]))
+    # An ink droplet falling off the arrow's tail
+    drop = QPainterPath(QPointF(13.5, 13))
+    drop.cubicTo(13.5, 15.5, 16.6, 17.5, 16.6, 19.4)
+    drop.arcTo(10.4, 16.3, 6.2, 6.2, 0, -180)
+    drop.cubicTo(10.4, 17.5, 13.5, 15.5, 13.5, 13)
+    p.setBrush(QColor("black"))
+    p.setPen(QPen(QColor("white"), 0.8))
+    p.drawPath(drop)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("white"))
+    p.drawEllipse(QPointF(12.3, 19.1), 0.9, 0.9)
     p.end()
     return QIcon(pixmap)
 

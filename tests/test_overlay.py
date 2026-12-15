@@ -10,6 +10,8 @@ from cursor_teleport import win32
 from cursor_teleport.overlay import Sprite, SpriteWindow
 from cursor_teleport.screens import Rect
 
+pytestmark = pytest.mark.desktop  # places real windows on the real monitors
+
 
 def window_rect(window):
     r = wintypes.RECT()

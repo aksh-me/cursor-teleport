@@ -7,6 +7,8 @@ from cursor_teleport.app import Teleporter
 from cursor_teleport.config import Config
 from cursor_teleport.screens import facing_edges
 
+pytestmark = pytest.mark.desktop  # places real windows on the real monitors
+
 
 @pytest.fixture
 def teleporter(app):  # noqa: F811
