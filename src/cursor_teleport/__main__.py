@@ -42,7 +42,7 @@ def run_app(guard) -> int:
 
     from . import config, win32
     from .app import Teleporter
-    from .tray import SystemWatcher, Tray, autostart_command
+    from .tray import SystemWatcher, Tray
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
@@ -55,7 +55,7 @@ def run_app(guard) -> int:
     if not win32.register_hotkey(int(watcher.winId()), cfg.hotkey_toggle):
         logging.warning("can't use the hotkey %s: invalid, or taken by another program", cfg.hotkey_toggle)
     if cfg.start_with_windows:
-        win32.set_autostart(autostart_command())  # in case the app was moved
+        tray.update_autostart()  # in case the app was moved
     return app.exec()
 
 

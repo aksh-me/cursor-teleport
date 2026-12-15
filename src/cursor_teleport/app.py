@@ -24,6 +24,7 @@ class Teleporter(QObject):
         self.monitors, self.windows = [], {}
         self.player = Player(guard, FrameStore(FRAMES_DIR, [], 1.0), {})  # until _build succeeds
         self._last_effect = float("-inf")
+        self._lost_cursor = False
         self._tracker = Tracker([])
         self._debug = None
         self._build(win32.list_monitors())
@@ -36,7 +37,16 @@ class Teleporter(QObject):
         self._layout.start()
 
     def tick(self) -> None:
-        pos, now = win32.cursor_pos(), time.perf_counter() * 1000
+        try:
+            pos = win32.cursor_pos()
+        except OSError as e:  # the lock screen, Ctrl+Alt+Del and UAC prompts hide it from us
+            if not self._lost_cursor:
+                log.info("no cursor position until Windows gives it back: %s", e)
+            self._lost_cursor = True
+            self.player.cancel("no cursor position")
+            return
+        self._lost_cursor = False
+        now = time.perf_counter() * 1000
         event = self._tracker.sample(now, pos)
         if event:
             c = event.crossing

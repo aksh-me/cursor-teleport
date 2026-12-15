@@ -1,12 +1,13 @@
 """Tray icon and menu, plus the hidden window that hears about system changes."""
 import ctypes
+import logging
 import os
 import subprocess
 from ctypes import wintypes
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QActionGroup, QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QActionGroup, QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from . import win32
@@ -14,6 +15,7 @@ from .config import DATA_DIR, save
 from .guardian import quiet_command
 
 ARROW = [(0, 0), (0, 17), (4, 13), (7, 20), (10, 19), (7, 12), (12, 12)]
+log = logging.getLogger(__name__)
 SIZES = {"Small": 0.75, "Normal": 1.0, "Large": 1.35}
 
 _WM_HOTKEY = 0x0312
@@ -41,17 +43,29 @@ class SystemWatcher(QWidget):
         return False, 0
 
 
-def arrow_icon(enabled: bool = True) -> QIcon:
-    pixmap = QPixmap(64, 64)
+def arrow_icon(enabled: bool = True, size: int = 64) -> QIcon:
+    pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
     p = QPainter(pixmap)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setOpacity(1 if enabled else 0.4)
-    p.translate(14, 4)
-    p.scale(2.7, 2.7)
+    p.scale(size / 64, size / 64)
+    p.translate(9, 2)
+    p.scale(2.6, 2.6)
     p.setPen(QPen(QColor("black"), 1.5))
     p.setBrush(QColor("white"))
     p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in ARROW]))
+    # An ink droplet falling off the arrow's tail
+    drop = QPainterPath(QPointF(13.5, 13))
+    drop.cubicTo(13.5, 15.5, 16.6, 17.5, 16.6, 19.4)
+    drop.arcTo(10.4, 16.3, 6.2, 6.2, 0, -180)
+    drop.cubicTo(10.4, 17.5, 13.5, 15.5, 13.5, 13)
+    p.setBrush(QColor("black"))
+    p.setPen(QPen(QColor("white"), 0.8))
+    p.drawPath(drop)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("white"))
+    p.drawEllipse(QPointF(12.3, 19.1), 0.9, 0.9)
     p.end()
     return QIcon(pixmap)
 
@@ -72,7 +86,7 @@ class Tray(QSystemTrayIcon):
         self._menu.addAction("Test effect now", teleporter.test_effect)
         self._menu.addSeparator()
         self._menu.addAction("Restore cursor", lambda: guard.show("tray"))
-        self._setting("Start with Windows", "start_with_windows", self._set_autostart)
+        self._setting("Start with Windows", "start_with_windows", self.update_autostart)
         self._switch(self._menu, "Debug overlay", False, teleporter.set_debug)
         self._menu.addAction("Open log folder", lambda: os.startfile(DATA_DIR))
         self._menu.addSeparator()
@@ -88,8 +102,12 @@ class Tray(QSystemTrayIcon):
         self.setIcon(arrow_icon(self._cfg.enabled))
         self.setToolTip("Cursor Teleport" if self._cfg.enabled else "Cursor Teleport (off)")
 
-    def _set_autostart(self) -> None:
-        win32.set_autostart(autostart_command() if self._cfg.start_with_windows else None)
+    def update_autostart(self) -> None:
+        """Match the registry to the setting. Policy or antivirus may block it, so only log that."""
+        try:
+            win32.set_autostart(autostart_command() if self._cfg.start_with_windows else None)
+        except OSError as e:
+            log.warning("can't change Start with Windows: %s", e)
 
     def _change(self, name, value) -> None:
         setattr(self._cfg, name, value)

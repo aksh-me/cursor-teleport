@@ -7,6 +7,8 @@ from cursor_teleport.app import Teleporter
 from cursor_teleport.config import Config
 from cursor_teleport.screens import facing_edges
 
+pytestmark = pytest.mark.desktop  # places real windows on the real monitors
+
 
 @pytest.fixture
 def teleporter(app):  # noqa: F811
@@ -79,6 +81,20 @@ def cross(teleporter, monkeypatch):
 def test_crossing_starts_the_effect(teleporter, cross):
     cross()
     assert teleporter.player.playing
+
+
+def test_lock_screen_stops_the_effect_quietly(teleporter, cross, monkeypatch, caplog):
+    """GetCursorPos fails on the lock screen and UAC prompts."""
+    cross()
+
+    def locked():
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(win32, "cursor_pos", locked)
+    for _ in range(50):
+        teleporter.tick()
+    assert not teleporter.player.playing
+    assert caplog.text.count("cursor position") <= 1
 
 
 def test_skipped_crossing_plays_nothing_and_is_logged(teleporter, cross, monkeypatch, caplog):

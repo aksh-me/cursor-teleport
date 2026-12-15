@@ -38,6 +38,7 @@ class CursorGuard:
             self._state.deadline_ms = win32.awake_ms() + limit_ms
             if not self._backend.hide():
                 self._state.deadline_ms = 0
+                self._backend.show()  # in case it half worked: nobody can check (SPEC 6.1)
                 log.error("Windows refused to hide the cursor")
                 return False
             self.hidden = True
@@ -52,8 +53,10 @@ class CursorGuard:
     def show(self, reason: str) -> None:
         with self._lock:
             if not self._backend.show():
-                log.critical("could not show the cursor (%s), ending the app", reason)
-                os._exit(3)  # Windows shows the cursor when this process ends
+                if self.hidden or self._state.deadline_ms:
+                    log.critical("could not show the cursor (%s), ending the app", reason)
+                    os._exit(3)  # Windows shows the cursor when this process ends
+                log.error("could not show the cursor (%s), but this app hadn't hidden it", reason)
             self._state.deadline_ms = 0
             self.hidden = False
             log.info("cursor shown: %s", reason)

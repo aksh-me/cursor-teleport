@@ -23,6 +23,7 @@ class FakeGuard:
         return True
 
 
+@pytest.mark.desktop  # needs real Windows windows
 @pytest.mark.parametrize("message", [0x007E, 0x0218, 0x02B1])  # display, power, lock/unlock
 def test_system_changes_show_the_cursor(app, message):
     guard = FakeGuard()
@@ -31,6 +32,7 @@ def test_system_changes_show_the_cursor(app, message):
     assert len(guard.reasons) == 1
 
 
+@pytest.mark.desktop  # needs real Windows windows
 def test_hotkey_message_calls_the_callback(app):
     watcher, pressed = tray.SystemWatcher(FakeGuard()), []
     watcher.on_hotkey = lambda: pressed.append(1)
@@ -38,6 +40,7 @@ def test_hotkey_message_calls_the_callback(app):
     assert pressed == [1]
 
 
+@pytest.mark.desktop  # needs real Windows windows
 def test_hotkey_taken_by_another_program_is_reported_not_fatal(app):
     first, second = QWidget(), QWidget()
     assert win32.register_hotkey(int(first.winId()), "Ctrl+Alt+Shift+9")
@@ -103,6 +106,16 @@ def test_start_with_windows_sets_and_clears_the_command(menu):
     assert "cursor_teleport" in menu.autostart[0] and menu.autostart[1] is None
 
 
+def test_blocked_registry_is_logged_not_fatal(menu, monkeypatch, caplog):
+    def blocked(command):
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(win32, "set_autostart", blocked)
+    menu.tray.update_autostart()
+    assert "Start with Windows" in caplog.text
+
+
+@pytest.mark.desktop  # needs real Windows windows
 def test_other_messages_are_ignored(app):
     guard = FakeGuard()
     watcher = tray.SystemWatcher(guard)
