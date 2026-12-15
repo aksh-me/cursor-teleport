@@ -1,10 +1,13 @@
 """Tray icon and menu, plus the hidden window that hears about system changes."""
 import ctypes
+import os
 from ctypes import wintypes
 
 from PySide6.QtCore import QPointF, QTimer, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
+
+from .config import DATA_DIR
 
 ARROW = [(0, 0), (0, 17), (4, 13), (7, 20), (10, 19), (7, 12), (12, 12)]
 
@@ -42,13 +45,17 @@ def arrow_icon() -> QIcon:
 
 
 class Tray(QSystemTrayIcon):
-    def __init__(self, guard):
+    def __init__(self, guard, teleporter):
         super().__init__(arrow_icon())
         self._guard = guard
         self.setToolTip("Cursor Teleport")
         self._menu = QMenu()
         self._menu.addAction("Test hide (half a second)", self._test_hide)
         self._menu.addAction("Restore cursor", lambda: guard.show("tray"))
+        debug = self._menu.addAction("Debug overlay")
+        debug.setCheckable(True)
+        debug.toggled.connect(teleporter.set_debug)
+        self._menu.addAction("Open log folder", lambda: os.startfile(DATA_DIR))
         self._menu.addSeparator()
         self._menu.addAction("Quit", QApplication.quit)
         self.setContextMenu(self._menu)

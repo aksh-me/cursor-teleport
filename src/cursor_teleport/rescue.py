@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import cursor_hide, win32
-from .guardian import SharedState
+from .guardian import SharedState, app_command
 
 SHORTCUT = "Restore cursor.lnk"
 START_MENU = Path(os.environ["APPDATA"], "Microsoft", "Windows", "Start Menu", "Programs")
@@ -23,6 +23,12 @@ $s.Hotkey = 'CTRL+ALT+SHIFT+C'
 $s.Description = 'Bring back the mouse cursor and close Cursor Teleport'
 $s.Save()
 """
+
+
+def command() -> list[str]:
+    """The command line that runs the rescue, without a console window."""
+    exe, *switches = app_command("--rescue")
+    return [exe.replace("python.exe", "pythonw.exe"), *switches]
 
 
 def run(state: SharedState, show: Callable[[], bool] = cursor_hide.show) -> bool:

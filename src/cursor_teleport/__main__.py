@@ -1,6 +1,8 @@
 """Entry point. The guardian and the rescue must not load Qt, so they come first."""
+import logging
 import sys
 import threading
+from logging.handlers import RotatingFileHandler
 
 
 def main(args: list[str]) -> int:
@@ -17,32 +19,36 @@ def main(args: list[str]) -> int:
 
     if not safety.claim_single_instance():
         return 0
+    start_log()
     guard = safety.CursorGuard(guardian.SharedState())
     safety.install_hooks(guard)
     threading.Thread(
-        target=rescue.ensure_shortcut, args=(rescue.START_MENU, rescue_command()), daemon=True
+        target=rescue.ensure_shortcut, args=(rescue.START_MENU, rescue.command()), daemon=True
     ).start()
     return run_app(guard)
 
 
-def rescue_command() -> list[str]:
-    from .guardian import app_command
+def start_log() -> None:
+    from .config import DATA_DIR
 
-    command = app_command("--rescue")
-    command[0] = command[0].replace("python.exe", "pythonw.exe")  # no console window
-    return command
+    DATA_DIR.mkdir(exist_ok=True)
+    handler = RotatingFileHandler(DATA_DIR / "log.txt", maxBytes=1_000_000, backupCount=1, encoding="utf-8")
+    logging.basicConfig(level=logging.INFO, handlers=[handler],
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
 def run_app(guard) -> int:
     from PySide6.QtWidgets import QApplication
 
+    from .app import Teleporter
     from .tray import SystemWatcher, Tray
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.aboutToQuit.connect(lambda: guard.show("quit"))
     watcher = SystemWatcher(guard)  # noqa: F841  kept alive until the app ends
-    tray = Tray(guard)
+    teleporter = Teleporter(guard)
+    tray = Tray(guard, teleporter)
     tray.show()
     return app.exec()
 

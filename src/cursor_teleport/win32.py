@@ -2,10 +2,18 @@
 import ctypes
 from ctypes import wintypes
 
+from .screens import Monitor, Rect
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+shcore = ctypes.WinDLL("shcore")
 
 user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
 kernel32.QueryUnbiasedInterruptTime.argtypes = [ctypes.POINTER(ctypes.c_ulonglong)]
 kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 kernel32.OpenProcess.restype = wintypes.HANDLE
@@ -69,3 +77,50 @@ def end_process(pid: int) -> bool:
         return True
     finally:
         kernel32.CloseHandle(handle)
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [
+        ("size", wintypes.DWORD), ("monitor", wintypes.RECT), ("work", wintypes.RECT),
+        ("flags", wintypes.DWORD), ("device", wintypes.WCHAR * 32),
+    ]
+
+
+_MonitorCallback = ctypes.WINFUNCTYPE(
+    wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
+)
+
+
+def list_monitors() -> list[Monitor]:
+    """All monitors in real pixels (the process must be DPI aware, which Qt takes care of)."""
+    found = []
+
+    def add(handle, _dc, _rect, _param):
+        info = _MonitorInfo(size=ctypes.sizeof(_MonitorInfo))
+        user32.GetMonitorInfoW(wintypes.HMONITOR(handle), ctypes.byref(info))
+        dpi, _ = wintypes.UINT(), wintypes.UINT()
+        shcore.GetDpiForMonitor(wintypes.HMONITOR(handle), 0, ctypes.byref(dpi), ctypes.byref(_))
+        r = info.monitor
+        found.append(Monitor(info.device, Rect(r.left, r.top, r.right, r.bottom), dpi.value / 96))
+        return True
+
+    user32.EnumDisplayMonitors(None, None, _MonitorCallback(add), 0)
+    return found
+
+
+_GWL_EXSTYLE = -20
+# layered, transparent to the mouse, never activated, not in Alt-Tab or the taskbar, topmost
+_OVERLAY_STYLE = 0x00080000 | 0x20 | 0x08000000 | 0x80 | 0x8
+_HWND_TOPMOST = -1
+_SWP_NOACTIVATE = 0x10
+
+
+def make_click_through(hwnd: int) -> None:
+    style = user32.GetWindowLongPtrW(hwnd, _GWL_EXSTYLE)
+    user32.SetWindowLongPtrW(hwnd, _GWL_EXSTYLE, style | _OVERLAY_STYLE)
+
+
+def place_on_top(hwnd: int, rect: Rect) -> None:
+    """Move a window to rect, in real pixels, above everything else and without focus."""
+    user32.SetWindowPos(hwnd, _HWND_TOPMOST, rect.left, rect.top,
+                        rect.right - rect.left, rect.bottom - rect.top, _SWP_NOACTIVATE)

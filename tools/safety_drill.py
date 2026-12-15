@@ -13,7 +13,6 @@ import time
 import tkinter as tk
 
 from cursor_teleport import cursor_hide, guardian, rescue, win32
-from cursor_teleport.__main__ import rescue_command
 from cursor_teleport.safety import CursorGuard, claim_single_instance
 
 RED, GREEN, GREY, BLUE = "#a01818", "#177a2b", "#333333", "#1f4e9e"
@@ -135,12 +134,12 @@ class Drill:
         self.stop_app()
 
         if not self.dry:
-            rescue.ensure_shortcut(rescue.START_MENU, rescue_command())
+            rescue.ensure_shortcut(rescue.START_MENU, rescue.command())
         name = "5. Rescue key, app running"
         pid, _ = self.hide(name, 20_000)
         self.show(f"{name}\n\nThe cursor is HIDDEN. Press Ctrl+Alt+Shift+C", RED)
         if self.dry:
-            subprocess.run(rescue_command(), check=True)
+            subprocess.run(rescue.command(), check=True)
         ended = self.wait(15, lambda: not win32.is_running(pid))
         self.stop_app()
         self.record(name, ended)
@@ -152,7 +151,7 @@ class Drill:
         self.state.app_pid, self.state.deadline_ms = 0, 1  # the rescue sets this back to 0
         self.show(f"{name}\n\nNothing is hidden now. Press Ctrl+Alt+Shift+C again")
         if self.dry:
-            subprocess.run(rescue_command(), check=True)
+            subprocess.run(rescue.command(), check=True)
         self.record(name, self.wait(15, shown))
         self.state.deadline_ms = 0
 
