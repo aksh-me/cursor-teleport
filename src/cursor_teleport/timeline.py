@@ -36,3 +36,16 @@ def stream_stretch(edge: str, reach: float, end: Vector) -> tuple[float, float, 
     sign = 1 if edge in ("left", "top") else -1
     x, y = end[0] / reach * sign, end[1] / reach * sign
     return (x, y, 0, 1) if edge in ("left", "right") else (1, 0, x, y)
+
+
+def ink_zoom(kind: str, layer: str, index: int, effect_scale: float) -> float:
+    """How much to enlarge a frame for the chosen effect size.
+
+    The arrow must match the real cursor whenever it's a clean arrow, so its layer eases
+    between real size and the chosen size as it melts and re-forms.
+    """
+    if layer != "cursor":
+        return effect_scale
+    t = (index - 1) / 5 if kind == "exit" else (16 - index) / 7
+    t = min(max(t, 0), 1)
+    return 1 + (effect_scale - 1) * t * t * (3 - 2 * t)

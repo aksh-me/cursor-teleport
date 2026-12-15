@@ -5,12 +5,12 @@ import time
 from PySide6.QtCore import QObject, Qt, QTimer
 
 from . import win32
-from .config import FRAMES_DIR
+from .config import FRAMES_DIR, Config
 from .frames import FrameStore
 from .overlay import DebugOverlay, SpriteWindow
 from .player import Player, Windows
 from .screens import Crossing, facing_edges
-from .tracker import Event, Tracker
+from .tracker import Event, Tracker, skip_reason
 
 log = logging.getLogger(__name__)
 POLL_MS = 8
@@ -18,11 +18,12 @@ LAYOUT_CHECK_MS = 1000
 
 
 class Teleporter(QObject):
-    def __init__(self, guard):
+    def __init__(self, guard, cfg: Config):
         super().__init__()
-        self.guard = guard
-        self.monitors, self.windows, self.player = [], {}, None
-        self._slow, self._speed_lines = 1, True
+        self.guard, self.cfg = guard, cfg
+        self.monitors, self.windows = [], {}
+        self.player = Player(guard, FrameStore(FRAMES_DIR, [], 1.0), {})  # until _build succeeds
+        self._last_effect = float("-inf")
         self._tracker = Tracker([])
         self._debug = None
         self._build(win32.list_monitors())
@@ -35,15 +36,22 @@ class Teleporter(QObject):
         self._layout.start()
 
     def tick(self) -> None:
-        pos = win32.cursor_pos()
-        event = self._tracker.sample(time.perf_counter() * 1000, pos)
+        pos, now = win32.cursor_pos(), time.perf_counter() * 1000
+        event = self._tracker.sample(now, pos)
         if event:
             c = event.crossing
             log.info("crossing: %s %s -> %s %s, %.0f px/s",
                      c.exit_edge, c.exit_point, c.entry_edge, c.entry_point, event.speed)
             if self._debug:
                 self._debug.mark(c)
-            self.player.start(event)
+            skip = skip_reason(event, now, self._last_effect, self.cfg,
+                               win32.mouse_button_down(), win32.fullscreen_rects())
+            if skip:
+                log.info("skipped: %s", skip)
+                self.player.cancel("crossed again")  # the cursor left the monitor it was playing on
+            else:
+                self._last_effect = now
+                self.player.start(event)
         if self.player.playing:
             self.player.tick(pos, win32.mouse_button_down())
 
@@ -55,8 +63,9 @@ class Teleporter(QObject):
             self._build(monitors)
 
     def test_effect(self) -> None:
-        """Play the effect from the tray, on the first pair of neighbouring monitors."""
-        pairs = sorted(facing_edges(self.monitors), key=lambda p: p[0].name)
+        """Play the effect from the tray, leaving the monitor the cursor is on."""
+        pos = win32.cursor_pos()
+        pairs = sorted(facing_edges(self.monitors), key=lambda p: not p[0].rect.contains(*pos))
         if not pairs:
             log.info("test effect needs two monitors")
             return
@@ -73,11 +82,13 @@ class Teleporter(QObject):
         target = round(x + step[0] * 110 * dst.scale), round(y + step[1] * 110 * dst.scale)
         self.player.start(Event(Crossing(src, dst, exit_edge, points[0], entry_edge, points[1]), 0), target)
 
-    def set_slow(self, on: bool) -> None:
-        self._slow = self.player.slow = 4 if on else 1
-
-    def set_speed_lines(self, on: bool) -> None:
-        self._speed_lines = self.player.speed_lines = on
+    def apply(self) -> None:
+        """Use the current settings. Call it after changing cfg."""
+        self.player.cancel("settings changed")
+        if self.player.store.effect_scale != self.cfg.effect_scale:
+            self._load_player()
+        self.player.slow = 4 if self.cfg.slow_mo else 1
+        self.player.speed_lines = self.cfg.speed_lines
 
     def set_debug(self, on: bool) -> None:
         if self._debug:
@@ -103,13 +114,16 @@ class Teleporter(QObject):
             return
         self._close_windows()
         self.monitors, self.windows = monitors, windows
-        store = FrameStore(FRAMES_DIR, monitors, win32.cursor_ratio())
-        self.player = Player(self.guard, store, windows)
-        self.player.slow, self.player.speed_lines = self._slow, self._speed_lines
+        self._load_player()
+        self.apply()
         self._tracker.reset(monitors)
         log.info("monitors: %s", monitors)
         if self._debug:
             self.set_debug(True)
+
+    def _load_player(self) -> None:
+        store = FrameStore(FRAMES_DIR, self.monitors, win32.cursor_ratio(), self.cfg.effect_scale)
+        self.player = Player(self.guard, store, self.windows)
 
     def _close_windows(self) -> None:
         for pair in self.windows.values():

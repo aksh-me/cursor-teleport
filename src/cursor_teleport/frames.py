@@ -8,17 +8,20 @@ from PySide6.QtGui import QImage, QPixmap
 from .config import FRAMES_DIR  # noqa: F401  re-exported for callers
 from .overlay import Sprite
 from .screens import Monitor, facing_edges
+from .timeline import ink_zoom
 
 
 class FrameStore:
-    def __init__(self, folder: Path, monitors: list[Monitor], cursor_ratio: float):
+    def __init__(self, folder: Path, monitors: list[Monitor], cursor_ratio: float,
+                 effect_scale: float = 1.0):
         """cursor_ratio: the user's cursor size compared with the Windows default."""
+        self.effect_scale = effect_scale
         self._folder, self._ratio = folder, cursor_ratio
         info = json.loads((folder / "manifest.json").read_text())
         self._scale, self._anchor, self._attach = info["scale"], info["anchor"], info["attach"]
-        self.joined_reach = info["joined_reach"]
-        self.canvas = info["canvas"]
-        self.arrow_canvas = self._room_for_arrow(info["sets"])
+        self.joined_reach = info["joined_reach"] * effect_scale
+        self.canvas = info["canvas"] * effect_scale
+        self.arrow_canvas = self._room_for_arrow(info["sets"]) * max(effect_scale, 1)
         self.loaded: set[tuple[Monitor, str, str]] = set()
         self._sprites = {}
         files = {}
@@ -31,9 +34,10 @@ class FrameStore:
                 for index, entry in enumerate(frames):
                     if entry is None:
                         continue
-                    key = entry["file"], self.logical(monitor)
+                    zoom = ink_zoom(kind, name.split("/")[2], index, effect_scale)
+                    key = entry["file"], self.logical(monitor) * zoom / self._scale
                     if key not in files:
-                        files[key] = self._load(entry, key[1] / self._scale)
+                        files[key] = self._load(entry, key[1])
                     self._sprites[name, index, monitor] = files[key]
 
     def logical(self, monitor: Monitor) -> float:
@@ -46,7 +50,8 @@ class FrameStore:
 
     def attach(self, edge: str, index: int) -> tuple[float, float]:
         """Where the stream meets the arrow, in logical px from the arrow's tip."""
-        return tuple(self._attach[edge][index])
+        zoom = ink_zoom("entry", "cursor", index, self.effect_scale)
+        return tuple(v * zoom for v in self._attach[edge][index])
 
     def _load(self, entry, factor) -> Sprite:
         image = QImage(str(self._folder / entry["file"]))
