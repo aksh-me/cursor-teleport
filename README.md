@@ -94,4 +94,4 @@ The app is built into `dist\CursorTeleport`. Zip that folder to share it.
 - A maximised window with a title bar isn't treated as full screen, so a game in that mode still gets the effect.
 - Windows only. Animated and custom cursor themes always get the standard arrow.
 
-The full design is in [SPEC.md](SPEC.md).
+The full design is in [SPEC.md](SPEC.md), a walk-through of the code is in [docs/how-it-works.md](docs/how-it-works.md), and the final test results are in [docs/acceptance.md](docs/acceptance.md).
